@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>🔐 Say It Again – Escape Room Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #111;
+      color: #fff;
+      overflow: hidden;
+    }
+
+    /* Fade-in/out transitions */
+    .fade-in {
+      animation: fadeIn 1.5s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    /* Puzzle Container */
+    .game-container {
+      padding: 40px;
+      max-width: 600px;
+      margin: 0 auto;
+      z-index: 10;
+      position: relative;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 2em;
+      margin-bottom: 20px;
+      color: #ffc107;
+    }
+
+    .lines {
+      font-size: 1.8em;
+      margin-bottom: 20px;
+      line-height: 1.4;
+    }
+
+    input {
+      padding: 12px;
+      font-size: 1em;
+      width: 80%;
+      border: none;
+      border-radius: 8px;
+      margin-bottom: 10px;
+    }
+
+    button {
+      padding: 12px 20px;
+      font-size: 1em;
+      border: none;
+      border-radius: 8px;
+      background: #ffc107;
+      color: #111;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    .result {
+      margin-top: 15px;
+      font-size: 1.2em;
+      font-weight: bold;
+    }
+
+    /* Doors */
+    .door {
+      position: fixed;
+      top: 0;
+      width: 50vw;
+      height: 100vh;
+      background: #552c1e;
+      z-index: 999;
+      transition: transform 2s ease, box-shadow 0.5s ease;
+    }
+
+    .left-door {
+      left: 0;
+      transform-origin: left center;
+    }
+
+    .right-door {
+      right: 0;
+      transform-origin: right center;
+    }
+
+    .open .left-door {
+      transform: rotateY(-100deg);
+    }
+
+    .open .right-door {
+      transform: rotateY(100deg);
+    }
+
+    .glow {
+      box-shadow: 0 0 20px 5px #ffcc00;
+    }
+
+    /* Avatar character */
+    .avatar {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 50px;
+      height: 50px;
+      background: url('https://emojicdn.elk.sh/🕵️') no-repeat center center / contain;
+      transition: left 2s ease;
+      z-index: 10;
+    }
+
+    .move-right {
+      left: 90%;
+    }
+
+    /* Keys collected */
+    .key-bar {
+      margin-top: 20px;
+    }
+
+    .key {
+      display: inline-block;
+      font-size: 1.8em;
+      margin: 0 5px;
+      opacity: 0.3;
+      transition: opacity 0.5s ease;
+    }
+
+    .key.collected {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Doors -->
+  <div class="door left-door"></div>
+  <div class="door right-door"></div>
+
+  <!-- Avatar -->
+  <div id="avatar" class="avatar"></div>
+
+  <!-- Game UI -->
+  <div class="game-container fade-in">
+    <h1>🔓 Say It Again: Escape the Room!</h1>
+    <div id="lines" class="lines">
+      <!-- Puzzle lines will be injected here -->
+    </div>
+    <input id="guessInput" type="text" placeholder="What do you hear?" oninput="handleInput()" />
+    <br>
+    <button onclick="checkAnswer()">Check Answer</button>
+    <div id="result" class="result"></div>
+
+    <!-- Keys collected -->
+    <div class="key-bar">
+      <span class="key" id="key1">🗝️</span>
+      <span class="key" id="key2">🗝️</span>
+      <span class="key" id="key3">🗝️</span>
+    </div>
+  </div>
+
+  <!-- Sound placeholders -->
+  <audio id="doorSound" src="door-open.mp3"></audio> <!-- Add your door creak sound -->
+  <audio id="correctSound" src="success.mp3"></audio> <!-- Add success chime -->
+  <audio id="keySound" src="key-collect.mp3"></audio> <!-- Optional key sound -->
+
+  <script>
+    // Puzzle data
+    const puzzles = [
+      {
+        lines: ["Weight", "Hook", "Hoe"],
+        answer: "way to go"
+      },
+      {
+        lines: ["Eye", "No", "Loop", "Hey", "Tail", "Aunt"],
+        answer: "i know you're talented"
+      },
+      {
+        lines: ["Yule", "Law", "Raw", "Maze", "Zing"],
+        answer: "you are amazing"
+      }
+    ];
+
+    let currentPuzzle = 0;
+    let keysCollected = 0;
+
+    const guessInput = document.getElementById('guessInput');
+    const resultDiv = document.getElementById('result');
+    const avatar = document.getElementById('avatar');
+    const doorSound = document.getElementById('doorSound');
+    const correctSound = document.getElementById('correctSound');
+    const keySound = document.getElementById('keySound');
+
+    // Load first puzzle
+    loadPuzzle();
+
+    function loadPuzzle() {
+      const puzzle = puzzles[currentPuzzle];
+      const linesDiv = document.getElementById('lines');
+      linesDiv.innerHTML = "";
+      puzzle.lines.forEach(line => {
+        const div = document.createElement("div");
+        div.textContent = line;
+        linesDiv.appendChild(div);
+      });
+      guessInput.value = "";
+      resultDiv.textContent = "";
+      document.body.classList.remove('open');
+      avatar.classList.remove('move-right');
+      guessInput.focus();
+    }
+
+    function handleInput() {
+      const input = guessInput.value.toLowerCase().trim();
+      const answer = puzzles[currentPuzzle].answer;
+      const doors = document.querySelectorAll('.door');
+      const similarity = getSimilarity(input, answer);
+
+      if (similarity >= 0.6 && similarity < 1) {
+        doors.forEach(door => door.classList.add('glow'));
+      } else {
+        doors.forEach(door => door.classList.remove('glow'));
+      }
+    }
+
+    function checkAnswer() {
+      const input = guessInput.value.toLowerCase().trim();
+      const correct = puzzles[currentPuzzle].answer;
+      const doors = document.querySelectorAll('.door');
+
+      if (input === correct) {
+        resultDiv.textContent = "✅ Correct! Doors opening...";
+        document.body.classList.add('open');
+        doors.forEach(door => door.classList.remove('glow'));
+        correctSound.play();
+        doorSound.play();
+
+        setTimeout(() => {
+          avatar.classList.add('move-right');
+          collectKey();
+        }, 1000);
+      } else {
+        resultDiv.textContent = "❌ Try again!";
+      }
+    }
+
+    function collectKey() {
+      keysCollected++;
+      const key = document.getElementById(`key${keysCollected}`);
+      key.classList.add('collected');
+      keySound.play();
+
+      setTimeout(() => {
+        currentPuzzle++;
+        if (currentPuzzle < puzzles.length) {
+          loadPuzzle();
+        } else {
+          showVictoryScreen();
+        }
+      }, 3000);
+    }
+
+    function showVictoryScreen() {
+      const game = document.querySelector('.game-container');
+      game.innerHTML = `
+        <h1>🎉 You Escaped!</h1>
+        <p>Great ears! You solved all the phonetic puzzles.</p>
+        <p>Thanks for playing!</p>
+      `;
+    }
+
+    // Simple string similarity (Levenshtein-like for glow effect)
+    function getSimilarity(a, b) {
+      const longer = a.length > b.length ? a : b;
+      const shorter = a.length > b.length ? b : a;
+      const longerLength = longer.length;
+      if (longerLength === 0) return 1.0;
+      const diff = editDistance(longer, shorter);
+      return (longerLength - diff) / parseFloat(longerLength);
+    }
+
+    function editDistance(s1, s2) {
+      const costs = [];
+      for (let i = 0; i <= s1.length; i++) {
+        let lastValue = i;
+        for (let j = 0; j <= s2.length; j++) {
+          if (i === 0) {
+            costs[j] = j;
+          } else {
+            if (j > 0) {
+              let newValue = costs[j - 1];
+              if (s1.charAt(i - 1) !== s2.charAt(j - 1)) {
+                newValue = Math.min(Math.min(newValue, lastValue), costs[j]) + 1;
+              }
+              costs[j - 1] = lastValue;
+              lastValue = newValue;
+            }
+          }
+        }
+        if (i > 0) costs[s2.length] = lastValue;
+      }
+      return costs[s2.length];
+    }
+  </script>
+</body>
+  </html>
+  
